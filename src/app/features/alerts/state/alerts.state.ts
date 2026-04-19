@@ -125,6 +125,12 @@ export class AlertsState {
 
   @Action(LoadAlerts)
   loadAlerts(ctx: StateContext<AlertsStateModel>) {
+    // Step 5 (session cache): reuse in-memory list for this SPA tab when already loaded.
+    if (ctx.getState().alerts.length > 0) {
+      ctx.patchState({ loading: false, error: null });
+      return EMPTY;
+    }
+
     ctx.patchState({ loading: true, error: null });
 
     return this.alertsApi.getAlerts().pipe(
