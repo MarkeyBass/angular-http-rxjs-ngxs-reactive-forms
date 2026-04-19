@@ -1,12 +1,14 @@
 import { inject, Injectable } from '@angular/core';
 import { Action, Selector, State, StateContext } from '@ngxs/store';
-import { catchError, tap, throwError } from 'rxjs';
+import { catchError, EMPTY, tap, throwError } from 'rxjs';
 import { AlertsApiService } from '../data-access/alerts-api.service';
 import { AlertListItem } from '../models/alert.model';
 import {
+  AcknowledgeAlert,
   ChangeSearchText,
   ChangeStatusFilter,
   LoadAlerts,
+  SelectAlert,
 } from './alerts.actions';
 import { AlertsStateModel } from './alerts-state.model';
 
@@ -59,6 +61,25 @@ export class AlertsState {
     return state.error;
   }
 
+  @Selector()
+  static selectedAlertId(state: AlertsStateModel): string | null {
+    return state.selectedAlertId;
+  }
+
+  @Selector()
+  static selectedAlert(state: AlertsStateModel): AlertListItem | null {
+    const id = state.selectedAlertId;
+    if (!id) {
+      return null;
+    }
+    return state.alerts.find((a) => a.id === id) ?? null;
+  }
+
+  @Action(SelectAlert)
+  selectAlert(ctx: StateContext<AlertsStateModel>, action: SelectAlert) {
+    ctx.patchState({ selectedAlertId: action.alertId });
+  }
+
   @Action(ChangeStatusFilter)
   changeStatusFilter(
     ctx: StateContext<AlertsStateModel>,
@@ -73,6 +94,33 @@ export class AlertsState {
     action: ChangeSearchText
   ) {
     ctx.patchState({ searchText: action.searchText });
+  }
+
+  @Action(AcknowledgeAlert)
+  acknowledgeAlert(
+    ctx: StateContext<AlertsStateModel>,
+    action: AcknowledgeAlert
+  ) {
+    ctx.patchState({ error: null });
+
+    return this.alertsApi.acknowledgeAlert(action.id, action.note).pipe(
+      tap(() => {
+        const state = ctx.getState();
+        const alerts = state.alerts.map((alert) =>
+          alert.id === action.id
+            ? { ...alert, status: 'acknowledged' as const }
+            : alert
+        );
+        ctx.patchState({
+          alerts,
+          selectedAlertId: null,
+        });
+      }),
+      catchError(() => {
+        ctx.patchState({ error: 'Failed to acknowledge alert' });
+        return EMPTY;
+      })
+    );
   }
 
   @Action(LoadAlerts)

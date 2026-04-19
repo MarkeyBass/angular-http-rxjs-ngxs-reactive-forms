@@ -22,4 +22,11 @@ export class AlertsApiService {
       )
     );
   }
+
+  /** Persists acknowledgement on json-server (`PATCH /alerts/:id`). `note` is reserved for a real API audit trail. */
+  acknowledgeAlert(id: string, _note: string): Observable<void> {
+    return this.http
+      .patch<AlertDto>(`${this.baseUrl}/${id}`, { status: 'acknowledged' })
+      .pipe(map(() => undefined));
+  }
 }

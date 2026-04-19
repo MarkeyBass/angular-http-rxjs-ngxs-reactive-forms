@@ -15,3 +15,18 @@ export class ChangeSearchText {
 
   constructor(public readonly searchText: string) {}
 }
+
+export class SelectAlert {
+  static readonly type = '[Alerts] Select';
+
+  constructor(public readonly alertId: string | null) {}
+}
+
+export class AcknowledgeAlert {
+  static readonly type = '[Alerts] Acknowledge';
+
+  constructor(
+    public readonly id: string,
+    public readonly note: string
+  ) {}
+}

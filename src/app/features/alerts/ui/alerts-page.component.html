@@ -41,7 +41,17 @@
     @if (filteredAlerts$ | async; as alerts) {
     <div class="alerts-board" role="list">
       @for (alert of alerts; track alert.id) {
-        <article class="alert-row" role="listitem">
+        <article
+          class="alert-row"
+          role="button"
+          tabindex="0"
+          [class.alert-row--selected]="(selectedAlertId$ | async) === alert.id"
+          (click)="selectAlert(alert.id)"
+          (keydown.enter)="selectAlert(alert.id)"
+          (keydown.space)="$event.preventDefault(); selectAlert(alert.id)"
+          [attr.aria-pressed]="(selectedAlertId$ | async) === alert.id"
+          [attr.aria-label]="'Select alert for ' + alert.patientName"
+        >
           <div class="alert-row__meta">
             <span
               class="sev-pill"
@@ -66,6 +76,41 @@
         </article>
       }
     </div>
+
+    @if (selectedAlert$ | async; as selected) {
+      @if (selected) {
+        <section class="ack-panel" aria-labelledby="ack-heading">
+          <h2 id="ack-heading" class="ack-panel__title">
+            Acknowledge — {{ selected.patientName }}
+          </h2>
+          <form
+            [formGroup]="acknowledgeForm"
+            (ngSubmit)="submitAcknowledge(selected.id)"
+            class="ack-form"
+          >
+            <label for="ack-note">Note</label>
+            <textarea
+              id="ack-note"
+              formControlName="note"
+              rows="3"
+              placeholder="Required note for the care record"
+            ></textarea>
+            @if (
+              acknowledgeForm.controls.note.invalid &&
+              acknowledgeForm.controls.note.touched
+            ) {
+              <p class="ack-field-error">A note is required.</p>
+            }
+            <div class="ack-actions">
+              <button type="submit" class="ack-submit">Acknowledge</button>
+              <button type="button" class="ack-cancel" (click)="clearSelection()">
+                Cancel
+              </button>
+            </div>
+          </form>
+        </section>
+      }
+    }
     }
   }
 </section>
