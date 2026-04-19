@@ -21,8 +21,8 @@ import { AlertsState } from '../state/alerts.state';
 export class AlertsPageComponent implements OnInit {
   private store = inject(Store);
 
-  readonly alerts$: Observable<AlertListItem[]> = this.store.select(
-    AlertsState.alerts
+  readonly filteredAlerts$: Observable<AlertListItem[]> = this.store.select(
+    AlertsState.filteredAlerts
   );
   readonly loading$: Observable<boolean> = this.store.select(
     AlertsState.loading
@@ -32,7 +32,6 @@ export class AlertsPageComponent implements OnInit {
   );
 
   ngOnInit(): void {
-    console.log('AlertsPageComponent ngOnInit');
     this.store.dispatch(new LoadAlerts());
   }
 }

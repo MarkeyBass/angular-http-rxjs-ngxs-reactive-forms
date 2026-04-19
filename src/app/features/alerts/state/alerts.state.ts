@@ -26,6 +26,14 @@ export class AlertsState {
   }
 
   @Selector()
+  static filteredAlerts(state: AlertsStateModel): AlertListItem[] {
+    if (state.statusFilter === 'all') {
+      return state.alerts;
+    }
+    return state.alerts.filter((alert) => alert.status === state.statusFilter);
+  }
+
+  @Selector()
   static loading(state: AlertsStateModel): boolean {
     return state.loading;
   }
