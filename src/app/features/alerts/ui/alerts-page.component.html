@@ -1,0 +1,42 @@
+<section class="alerts-shell">
+  <header class="alerts-header">
+    <p class="alerts-kicker">Clinical monitoring</p>
+    <h1 id="main-content-header" tabindex="-1">Alerts</h1>
+    <p class="alerts-intro">
+      Live-style feed from the local JSON Server (<code>/api/alerts</code> via proxy). The list is
+      loaded through <code>AlertsApiService</code> and will map cleanly into NGXS actions later.
+    </p>
+  </header>
+
+  @if (alerts$ | async; as alerts) {
+    <div class="alerts-board" role="list">
+      @for (alert of alerts; track alert.id) {
+        <article class="alert-row" role="listitem">
+          <div class="alert-row__meta">
+            <span
+              class="sev-pill"
+              [attr.data-severity]="alert.severity"
+              aria-label="Severity {{ alert.severity }}"
+            >
+              {{ alert.severity }}
+            </span>
+            <span
+              class="status-chip"
+              [attr.data-status]="alert.status"
+              aria-label="Status {{ alert.status }}"
+            >
+              {{ alert.status }}
+            </span>
+          </div>
+          <div class="alert-row__body">
+            <h2 class="alert-row__patient">{{ alert.patientName }}</h2>
+            <p class="alert-row__summary">{{ alert.summary }}</p>
+            <p class="alert-row__time">{{ alert.createdAtLabel }}</p>
+          </div>
+        </article>
+      }
+    </div>
+  } @else {
+    <p class="alerts-loading" role="status">Loading alerts…</p>
+  }
+</section>

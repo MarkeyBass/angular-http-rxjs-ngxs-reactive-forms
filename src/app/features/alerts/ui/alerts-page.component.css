@@ -1,0 +1,153 @@
+.alerts-shell {
+  max-width: 52rem;
+}
+
+.alerts-header {
+  margin-bottom: 2rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 2px solid #0f172a;
+}
+
+.alerts-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c2410c;
+}
+
+.alerts-header h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+.alerts-intro {
+  margin: 0;
+  color: #475569;
+  max-width: 55ch;
+  line-height: 1.55;
+  font-size: 0.95rem;
+}
+
+.alerts-intro code {
+  font-size: 0.85em;
+  padding: 0.1em 0.35em;
+  border-radius: 0.25rem;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.alerts-board {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid #1e293b;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #020617;
+}
+
+.alert-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1rem 1.25rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #1e293b;
+  background: linear-gradient(105deg, #0f172a 0%, #0b1220 40%, #020617 100%);
+}
+
+.alert-row:last-child {
+  border-bottom: none;
+}
+
+.alert-row__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.15rem;
+}
+
+.sev-pill {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  border: 1px solid transparent;
+}
+
+.sev-pill[data-severity='low'] {
+  color: #86efac;
+  border-color: #166534;
+  background: #052e16;
+}
+
+.sev-pill[data-severity='medium'] {
+  color: #fde68a;
+  border-color: #a16207;
+  background: #422006;
+}
+
+.sev-pill[data-severity='high'] {
+  color: #fecaca;
+  border-color: #b91c1c;
+  background: #450a0a;
+}
+
+.status-chip {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
+  text-transform: capitalize;
+}
+
+.status-chip[data-status='new'] {
+  color: #bae6fd;
+  background: #0c4a6e;
+}
+
+.status-chip[data-status='acknowledged'] {
+  color: #e9d5ff;
+  background: #581c87;
+}
+
+.status-chip[data-status='resolved'] {
+  color: #bbf7d0;
+  background: #14532d;
+}
+
+.alert-row__patient {
+  margin: 0 0 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.alert-row__summary {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.alert-row__time {
+  font-size: 0.75rem;
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+.alerts-loading {
+  margin: 2rem 0;
+  padding: 1rem 1.25rem;
+  border-left: 4px solid #c2410c;
+  background: #fff7ed;
+  color: #9a3412;
+  font-weight: 500;
+}

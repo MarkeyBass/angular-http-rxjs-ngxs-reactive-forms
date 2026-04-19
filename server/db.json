@@ -1,0 +1,68 @@
+{
+  "alerts": [
+    {
+      "id": "alt-1001",
+      "patientName": "Morgan Ellis",
+      "severity": "high",
+      "status": "new",
+      "createdAtUtc": "2026-04-19T08:12:00.000Z",
+      "summary": "Therapy session impedance out of expected range for more than 15 minutes."
+    },
+    {
+      "id": "alt-1002",
+      "patientName": "Riley Chen",
+      "severity": "medium",
+      "status": "acknowledged",
+      "createdAtUtc": "2026-04-18T22:40:00.000Z",
+      "summary": "Optional array sensor reported intermittent disconnect; field team notified."
+    },
+    {
+      "id": "alt-1003",
+      "patientName": "Jordan Patel",
+      "severity": "low",
+      "status": "resolved",
+      "createdAtUtc": "2026-04-18T14:05:00.000Z",
+      "summary": "Battery charge cycle completed below threshold; resolved after pad replacement."
+    },
+    {
+      "id": "alt-1004",
+      "patientName": "Sam Rivera",
+      "severity": "high",
+      "status": "new",
+      "createdAtUtc": "2026-04-19T06:55:00.000Z",
+      "summary": "No telemetry received for 30 minutes while device marked active."
+    },
+    {
+      "id": "alt-1005",
+      "patientName": "Avery Brooks",
+      "severity": "medium",
+      "status": "new",
+      "createdAtUtc": "2026-04-19T09:30:00.000Z",
+      "summary": "Daily compliance window missed; caregiver callback scheduled."
+    },
+    {
+      "id": "alt-1006",
+      "patientName": "Casey Nguyen",
+      "severity": "low",
+      "status": "acknowledged",
+      "createdAtUtc": "2026-04-17T11:18:00.000Z",
+      "summary": "Firmware update available; patient deferred install until weekend."
+    },
+    {
+      "id": "alt-1007",
+      "patientName": "Taylor Kim",
+      "severity": "high",
+      "status": "acknowledged",
+      "createdAtUtc": "2026-04-16T19:22:00.000Z",
+      "summary": "Temperature excursion on transport array; clinical review in progress."
+    },
+    {
+      "id": "alt-1008",
+      "patientName": "Quinn Okafor",
+      "severity": "medium",
+      "status": "resolved",
+      "createdAtUtc": "2026-04-15T07:45:00.000Z",
+      "summary": "Lead dress alignment warning; corrected during home visit."
+    }
+  ]
+}
