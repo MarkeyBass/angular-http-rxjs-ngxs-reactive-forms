@@ -1,0 +1,15 @@
+What is the difference between a component and a service in Angular?
+Why would shared alert data belong in NGXS instead of only inside one component?
+Why are Reactive Forms better suited than hand-written input state for this tutorial?
+
+
+1. Component vs service
+Solid. Components own the template and what the user sees; services hold reusable logic and data (often HTTP, shared state). Small tweak: a service isn’t only “in the background”—it’s injected where needed and can be used by many components; the main split is UI + lifecycle (component) vs shared behavior/data (service).
+
+2. NGXS for shared alerts
+Right idea: one place for alert state so any component can show or react without copying props through the tree. You could add in one phrase: single source of truth and easier to update from one action (e.g. dispatch from anywhere).
+
+3. Reactive forms vs hand-written input state
+Good: structured model (FormGroup / FormControl), built-in validators, and clearer separation from the template. For “this tutorial” specifically, the extra win is easier to wire to NGXS (read value/status, patch values) and testability without touching the DOM for every field.
+
+Overall: you’ve got the main ideas; tightening the service wording and naming “single source of truth” for NGXS would make answers interview-sharp.

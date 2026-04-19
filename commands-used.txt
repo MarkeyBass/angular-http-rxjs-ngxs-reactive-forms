@@ -1,0 +1,3 @@
+ceated project:
+$ ng new angular-via-mcp --directory . --defaults
+
