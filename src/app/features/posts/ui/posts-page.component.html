@@ -1,0 +1,17 @@
+<section>
+  <h1>Posts</h1>
+
+  @if (posts$ | async; as posts) {
+    <ul>
+      @for (post of posts; track post.id) {
+        <li>
+          <strong>{{ post.title }}</strong>
+          <p>{{ post.body }}</p>
+          <small>{{ post.userLabel }}</small>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p>Loading...</p>
+  }
+</section>

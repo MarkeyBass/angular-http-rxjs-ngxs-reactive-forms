@@ -21,6 +21,8 @@ The service layer gives you:
 
 Angular's current guidance is to provide HTTP through DI with `provideHttpClient()`.
 
+File: `src/app/app.config.ts`
+
 ```ts
 import { ApplicationConfig } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
@@ -34,13 +36,47 @@ export const appConfig: ApplicationConfig = {
 };
 ```
 
+What this snippet is doing:
+
+- `provideHttpClient()` tells Angular to register `HttpClient` in the app
+- that means services can later inject `HttpClient`
+- `withInterceptors(...)` says "before requests leave the app, and when responses come back, run these shared functions too"
+
 Important idea:
 
 - app config sets up the HTTP system
 - services use `HttpClient`
 - components do not know transport details
 
+## Suggested Folder Shape
+
+To keep things readable, put files in folders by responsibility:
+
+```text
+src/app/
+  core/
+    http/
+      trace.interceptor.ts
+  features/
+    alerts/
+      data-access/
+        alerts-api.service.ts
+      models/
+        alert.model.ts
+      ui/
+        alerts-page.component.ts
+```
+
+Why this is useful:
+
+- `core/` is for app-wide infrastructure
+- `features/alerts/` keeps alert-related code together
+- `data-access/` is a natural place for API services
+- `models/` keeps shared types easy to find
+
 ## Example Domain Model
+
+File: `src/app/features/alerts/models/alert.model.ts`
 
 ```ts
 export interface AlertDto {
@@ -63,6 +99,8 @@ export interface AlertListItem {
 ```
 
 ## Minimal Service Example
+
+File: `src/app/features/alerts/data-access/alerts-api.service.ts`
 
 ```ts
 import { Injectable, inject } from '@angular/core';
@@ -95,6 +133,74 @@ export class AlertsApiService {
 }
 ```
 
+Read this snippet in order:
+
+1. `inject(HttpClient)` gives the service access to Angular's HTTP client
+2. `this.http.get<AlertDto[]>(this.baseUrl)` makes a GET request and expects an array of `AlertDto`
+3. the result is an `Observable`, not the final array yet
+4. `.pipe(...)` lets us transform the observable result
+5. `map(...)` changes the API response shape into the shape the UI wants
+
+## What Are `pipe()` And `map()`?
+
+These come from `RxJS`, which Angular uses heavily for async work.
+
+### `pipe()`
+
+`pipe()` is how you attach RxJS operators to an observable.
+
+Think of it like:
+
+> "Take this async stream, then run these steps on it."
+
+Example:
+
+```ts
+this.http.get<AlertDto[]>('/api/alerts').pipe(
+  map((alerts) => alerts.slice(0, 5))
+);
+```
+
+That means:
+
+- start with the HTTP observable
+- when it emits data, run `map(...)`
+- return a new observable with the transformed result
+
+### `map()`
+
+`map()` transforms each emitted value into a new value.
+
+In this file, the backend returns `AlertDto[]`, but the UI wants `AlertListItem[]`.
+
+So this:
+
+```ts
+map((alerts) =>
+  alerts.map((alert) => ({
+    id: alert.id,
+    patientName: alert.patientName,
+    severity: alert.severity,
+    status: alert.status,
+    createdAtLabel: new Date(alert.createdAtUtc).toLocaleString(),
+    summary: alert.summary,
+  }))
+)
+```
+
+means:
+
+- take the emitted `AlertDto[]`
+- convert each item into a UI-friendly object
+- emit the new `AlertListItem[]`
+
+There are two different `map`s here:
+
+- outer RxJS `map(...)`: transforms the emitted value from the observable
+- inner array `.map(...)`: transforms each item in the array
+
+That can look confusing at first, but they are different tools with the same name.
+
 ## Why This Example Is Good
 
 - `HttpClient` stays inside the service
@@ -124,6 +230,31 @@ Think of an Angular service as a reusable data access object with DI built in.
 
 Interceptors are for cross-cutting concerns, not feature logic.
 
+## What Is An Interceptor?
+
+An interceptor is a shared function that can see every HTTP request before it leaves the app, and every response before the rest of your app receives it.
+
+Think of it like a checkpoint around HTTP.
+
+Request flow:
+
+`service -> HttpClient -> interceptor(s) -> backend`
+
+Response flow:
+
+`backend -> interceptor(s) -> service/component/store`
+
+This is useful when the same rule should apply to many requests.
+
+Examples:
+
+- attach an auth token
+- attach a trace ID
+- log request timing
+- normalize common error handling
+
+It is **not** for feature-specific logic like "format alert timestamp for this screen".
+
 Good uses:
 
 - auth header
@@ -139,6 +270,8 @@ Bad uses:
 
 Minimal interceptor example:
 
+File: `src/app/core/http/trace.interceptor.ts`
+
 ```ts
 import { HttpInterceptorFn } from '@angular/common/http';
 
@@ -153,15 +286,87 @@ export const traceInterceptor: HttpInterceptorFn = (req, next) => {
 };
 ```
 
+What this interceptor does:
+
+- it receives the outgoing request as `req`
+- it clones the request and adds an `X-Trace-Id` header
+- it passes the updated request forward with `next(tracedReq)`
+
+Why clone?
+
+Angular HTTP requests are immutable, so you do not edit the original request directly. You create a modified copy.
+
+### A Plainer Mental Model
+
+If every request must include the same header, you have two choices:
+
+1. add that header manually in every service method
+2. add one interceptor and let it happen automatically
+
+Interceptors exist so you can choose option 2.
+
+### What `next()` Means
+
+`next()` means:
+
+> "Continue the HTTP pipeline with this request."
+
+If you do not call `next(...)`, the request will not continue.
+
+## A More Realistic Interceptor Example
+
+File: `src/app/core/http/auth.interceptor.ts`
+
+```ts
+import { HttpInterceptorFn } from '@angular/common/http';
+
+export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  const token = localStorage.getItem('auth_token');
+
+  if (!token) {
+    return next(req);
+  }
+
+  return next(
+    req.clone({
+      setHeaders: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+  );
+};
+```
+
+This means:
+
+- if no token exists, send the request unchanged
+- if a token exists, add the auth header to the request
+- then continue the request pipeline
+
+## Service vs Interceptor
+
+Use a service when the logic is specific to one feature or endpoint.
+
+Use an interceptor when the logic should apply to many requests automatically.
+
+Examples:
+
+- "Call `/api/alerts` and map the response" -> service
+- "Add `Authorization` header to all secure requests" -> interceptor
+
 ## Keep Components Lean
 
 Good:
+
+File: `src/app/features/alerts/ui/alerts-page.component.ts`
 
 ```ts
 alerts$ = this.alertsApi.getAlerts();
 ```
 
 Avoid:
+
+File: `src/app/features/alerts/ui/alerts-page.component.ts`
 
 ```ts
 this.http.get('/api/alerts').pipe(
