@@ -1,89 +1,164 @@
 # Putting It Together
 
+This chapter ties together **HttpClient**, **RxJS**, **NGXS**, and **Reactive Forms** using one feature: **Clinical Alerts** in the study app. It doubles as a **walkthrough of the reference implementation** under `src/app/features/alerts/`.
+
+---
+
+## How to use this document
+
+| If you want to… | Do this |
+|-----------------|--------|
+| **Implement from scratch in phases** | Follow **Implementation phases** and the **What changed by phase** tables at the end—one phase per PR or agent run. |
+| **Understand the ideas only** | Read **The full pipeline**, then **Step 1–5** in order (conceptual story). |
+| **Map prose to real files** | Use **Where this lives in the repo** and the tables in **What changed by phase**. |
+
+**Important:** The **numbered steps below** follow a *teaching* order (load → filters → selectors → acknowledge → cache). The **implementation phases** in this repo deliberately did **selectors before the filter form** (Phase 2 = selectors, Phase 3 = filters) so the list is always read through a derived selector before wiring `valueChanges`. Both orders are valid; the phase tables match what you will see in git history.
+
+---
+
 ## Goal
 
 See the whole Angular feature flow in one place:
 
-`Reactive Form -> RxJS stream -> NGXS action -> service -> HttpClient -> state update -> selector -> template`
+`Reactive Form → RxJS stream → NGXS action → service → HttpClient → state update → selector → template`
 
-## The Scenario
+You should finish able to draw that arrow chain on a whiteboard and point to **one line each** for: dispatch, state patch, HTTP call, selector, and template binding.
 
-In the `Clinical Alerts` app:
+---
 
-- the page loads alerts
-- the user changes filters
-- the filtered list updates
-- the user selects an alert
-- the user acknowledges an alert with a note
+## The scenario
 
-This is enough to connect all four study topics without adding noise.
+In the **Clinical Alerts** screen:
 
-## End-To-End Feature Shape
+1. **Load** — On entering the route, the app requests alerts and shows loading / error / list.
+2. **Filter** — The user types search text and/or picks a status; the list updates without re-querying the server (client-side filter in a selector).
+3. **Select** — The user picks one alert to act on.
+4. **Acknowledge** — The user submits a **required note**; the app calls the API (PATCH), then updates the row in the store.
+5. **Session cache** — If the user navigates away and returns in the **same browser tab**, the store may still hold `alerts[]`; `LoadAlerts` can **skip** a redundant GET when the array is already populated.
+
+That is enough surface to practice all four topics without extra features.
+
+---
+
+## Where this lives in the repo
+
+```text
+src/app/features/alerts/
+  data-access/
+    alerts-api.service.ts      # HttpClient, DTO → AlertListItem, PATCH acknowledge
+  models/
+    alert.model.ts             # AlertDto, AlertListItem
+  state/
+    alerts-state.model.ts      # NGXS slice shape
+    alerts.actions.ts          # Action classes (type + payload)
+    alerts.state.ts            # @State, @Action handlers, @Selector methods
+  ui/
+    alerts-page.component.*    # Forms, dispatch, store.select → template
+```
+
+App wiring: [`src/app/app.config.ts`](../../src/app/app.config.ts) registers NGXS with `provideStore([AlertsState])`. Local API: [`server/db.json`](../../server/db.json) + [`proxy.conf.json`](../../proxy.conf.json) + `npm run api`.
+
+---
+
+## End-to-end feature shape (reference app)
 
 ```text
 AlertsPageComponent
-  -> filterForm.valueChanges
-  -> dispatch filter actions
-  -> select filteredAlerts$
-  -> render with async pipe
+  constructor: filterForm.valueChanges
+    → startWith + debounceTime + takeUntilDestroyed
+    → dispatch ChangeStatusFilter / ChangeSearchText
+  ngOnInit: dispatch LoadAlerts
+  user: select row → dispatch SelectAlert
+  user: submit acknowledgeForm → dispatch AcknowledgeAlert
 
-AlertsState
-  -> handles LoadAlerts / ChangeStatusFilter / AcknowledgeAlert
-  -> calls AlertsApiService
-  -> patches loading, alerts, error, selectedAlertId
+AlertsState (@State)
+  selectors: alerts, filteredAlerts, loading, error, selectedAlertId, selectedAlert
+  actions: LoadAlerts (with session-cache short-circuit), ChangeStatusFilter,
+           ChangeSearchText, SelectAlert, AcknowledgeAlert
+  → calls AlertsApiService, patchState for loading / alerts / error / selection
 
 AlertsApiService
-  -> injects HttpClient
-  -> makes typed REST calls
-  -> maps DTOs into UI-friendly models
+  getAlerts(): GET /api/alerts → map to AlertListItem[]
+  acknowledgeAlert(): PATCH /api/alerts/:id { status: 'acknowledged' }
 ```
 
-## The Data Flow
+---
+
+## The full pipeline
 
 ```mermaid
 flowchart TD
-  form[ReactiveForm] --> rx[RxJSValueChanges]
-  rx --> dispatch[DispatchNGXSAction]
-  dispatch --> state[AlertsState]
+  subgraph ui [AlertsPageComponent]
+    filterForm[ReactiveForms_filterForm]
+    ackForm[ReactiveForms_acknowledgeForm]
+  end
+  subgraph rx [RxJS]
+    vc[valueChanges_pipe]
+  end
+  filterForm --> vc
+  vc --> dispatchFilter[dispatch_FilterActions]
+  ackForm --> dispatchAck[dispatch_AcknowledgeAlert]
+  dispatchFilter --> state[AlertsState]
+  dispatchAck --> state
+  load[dispatch_LoadAlerts] --> state
   state --> service[AlertsApiService]
   service --> http[HttpClient]
-  http --> api[RESTAPI]
+  http --> api[REST_json_server]
   api --> http
   http --> service
   service --> state
-  state --> selector[NGXSSelector]
-  selector --> template[TemplateAsyncPipe]
+  state --> selector[Selectors_filteredAlerts_etc]
+  selector --> template[Template_async_pipe]
 ```
+
+**How to read it:** inputs start in **forms** (local, easy to validate). **RxJS** shapes *when* filter updates hit the store (`debounceTime`). **NGXS** owns the **authoritative list and filters** so any future second widget could reuse them. **Selectors** keep the template dumb: “give me `filteredAlerts`,” not “filter inside `@for`.” **HttpClient** only appears inside the **service** and **action handlers**, not in the component.
+
+---
 
 ## Implementation phases (agent-friendly)
 
-Implement **one phase at a time**. After each phase, run the app and confirm behavior before starting the next. When you use an agent, scope work to a **single phase** (for example: “Implement Phase 2 of `docs/angular-study-path/05-putting-it-together.md` only”).
-
-The **Step 1–4** sections below are the core tutorial. **Phase 5** adds a session cache so you do not refetch the alerts list on every navigation; you can implement it in `AlertsApiService` before NGXS lands, then mirror the same rule inside `LoadAlerts` once the store owns `alerts`.
+Implement **one phase at a time**. After each phase, run the app (`npm run api` + `npm start`) and confirm behavior before starting the next. When you use an agent, scope work to a **single phase**, e.g. “Implement Phase 4 of `docs/angular-study-path/05-putting-it-together.md` only.”
 
 | Phase | Maps to | What to ship | Stop when |
 |-------|---------|--------------|-----------|
-| **1** | Step 1 | Add `@ngxs/store`, register `AlertsState` (for example `provideStore`), define `AlertsStateModel` defaults, `LoadAlerts` action and handler calling `AlertsApiService.getAlerts()`. `AlertsPageComponent` dispatches `LoadAlerts` on init and uses `@Select` (or `store.select`) for **alerts**, **loading**, and **error**. | List loads from the store only; no filter form yet. |
-| **2** | Step 3 (selectors first) | Add `@Selector` methods on state (for example `filteredAlerts`). For an early checkpoint, `statusFilter === 'all'` can return the full list. Point the template at **selector-driven** observables instead of raw state slices. | UI reads derived data through selectors; still no reactive filter form. |
-| **3** | Step 2 (+ filter wiring) | Add `ChangeStatusFilter` (and `SelectAlert` if your model needs it). Introduce `filterForm` with `valueChanges`, `startWith`, `debounceTime`, `takeUntilDestroyed`, and `dispatch` filter actions from the stream. Update selector logic so **status** (and optional **search**) actually filter the list. | Filters work end-to-end: form → RxJS → NGXS → selectors → template. |
-| **4** | Step 4 | Acknowledge `FormGroup` (for example a note control), `AcknowledgeAlert` action, state handler calling `AlertsApiService.acknowledgeAlert(...)`, then `patchState` (or refetch). Extend the REST layer and **json-server** (or your backend) as needed. | User can acknowledge with a note; list or row reflects the new status. |
-| **5** | Step 5 | **Session cache:** Hold `AlertListItem[]` in a session-scoped store (today: private fields on `AlertsApiService`; after NGXS: `AlertsStateModel.alerts`). **If `alerts.length > 0`,** return that data and **skip** the GET. **If the array is empty,** call the API and save the mapped result. See **Step 5** below for the empty-API edge case and the NGXS `LoadAlerts` mirror. | Navigating away and back does not issue another GET while the in-memory list still has items (unless you invalidate). |
+| **1** | Step 1 | `@ngxs/store`, `provideStore([AlertsState])`, `AlertsStateModel`, `LoadAlerts`, handlers + selectors for raw slices; page `dispatch` + `store.select` | List loads from store; no filter form |
+| **2** | Step 3 (selectors first) | `filteredAlerts` `@Selector`; template uses it | UI reads derived list; filters still default |
+| **3** | Step 2 | `ChangeStatusFilter`, `ChangeSearchText`, `filterForm` + `valueChanges` → dispatch; extend `filteredAlerts` | Form → RxJS → store → selector → list |
+| **4** | Step 4 | `SelectAlert`, `AcknowledgeAlert`, `acknowledgeAlert` API, acknowledge form + PATCH | Row updates; selection clears on success |
+| **5** | Step 5 | In `LoadAlerts`, if `alerts.length > 0`, skip HTTP (`EMPTY`) | Navigating away/back does not refetch while data remains |
 
-## Step 1: Page Loads
+---
 
-The page initializes and dispatches a load action.
+## Step 1: Page loads (store + HTTP)
+
+### Purpose
+
+Move the “load alerts” side effect out of the component and into **NGXS**. The component only says **what should happen** (`dispatch`), and reads **observables** derived from state.
+
+### Flow
+
+1. `ngOnInit` runs → `store.dispatch(new LoadAlerts())`.
+2. `AlertsState.loadAlerts` runs → sets `loading: true`, clears `error`.
+3. Handler calls `alertsApi.getAlerts()` → `HttpClient` GET.
+4. On success → `patchState({ alerts, loading: false })`.
+5. On failure → `patchState({ error, loading: false })` and rethrows (see note below).
+
+### Reference code (page)
 
 ```ts
-export class AlertsPageComponent {
-  private store = inject(Store);
-
-  ngOnInit() {
-    this.store.dispatch(new LoadAlerts());
-  }
+// alerts-page.component.ts — intent only, no HttpClient here
+ngOnInit(): void {
+  this.store.dispatch(new LoadAlerts());
 }
+
+readonly loading$ = this.store.select(AlertsState.loading);
+readonly error$ = this.store.select(AlertsState.error);
+// Phase 1 used AlertsState.alerts; later phases use filteredAlerts (see Step 3).
 ```
 
-The state class responds:
+**Why `store.select` instead of `@Select` decorators?** Both read the same NGXS stream. `select(AlertsState.loading)` matches the standalone / `inject(Store)` style used in this repo and is easy to grep.
+
+### Reference code (state handler)
 
 ```ts
 @Action(LoadAlerts)
@@ -91,250 +166,349 @@ loadAlerts(ctx: StateContext<AlertsStateModel>) {
   ctx.patchState({ loading: true, error: null });
 
   return this.alertsApi.getAlerts().pipe(
-    tap((alerts) => {
-      ctx.patchState({ alerts, loading: false });
-    }),
-    catchError((error) => {
-      ctx.patchState({
-        loading: false,
-        error: 'Failed to load alerts',
-      });
-
+    tap((alerts) => ctx.patchState({ alerts, loading: false })),
+    catchError((error: unknown) => {
+      ctx.patchState({ loading: false, error: 'Failed to load alerts' });
       return throwError(() => error);
     })
   );
 }
 ```
 
-## Step 2: Filter Form Emits Changes
+**Line-by-line:**
 
-The filter form stays local to the page, but it drives store state.
+| Line / idea | Why it matters |
+|-------------|----------------|
+| `return this.alertsApi.getAlerts().pipe(...)` | Returning an `Observable` lets NGXS track async completion and propagate errors consistently. |
+| `ctx.patchState({ loading: true, ... })` before HTTP | The UI can show a spinner immediately; avoids a flash of “empty list” as the only loading signal. |
+| `tap` → `patchState` on success | The store becomes the **source of truth** for what the UI lists. |
+| `catchError` + `patchState` + `throwError` | User-visible `error` string; **rethrow** preserves devtools / global error handling for unexpected failures. (`AcknowledgeAlert` uses `EMPTY` instead because a failed acknowledge is handled purely in UI state—see Step 4.) |
+
+### Step 5 interaction (read ahead)
+
+After you add **session cache** (Step 5), `LoadAlerts` gains an **early return** when `alerts.length > 0` so this HTTP block does not run again on every navigation. The teaching snippet above is the “always fetch” core; the repo adds the guard on top.
+
+---
+
+## Step 2: Filter form emits changes (Reactive Forms + RxJS)
+
+> **Repo note:** This corresponds to **Implementation Phase 3**, after selectors exist.
+
+### Purpose
+
+The **filter controls** stay in the component (`FormGroup`), but the **filter criteria** live in the store so selectors stay pure and reusable. **RxJS** decides *how often* the store hears about typing (`debounceTime`).
+
+### Flow
+
+1. `filterForm` holds `search` and `status`.
+2. `valueChanges` fires on every keystroke / select change.
+3. `startWith(getRawValue())` runs the pipeline once with the initial values (so the store matches the form before the user touches anything).
+4. `debounceTime(300)` waits for a typing pause (search).
+5. `takeUntilDestroyed` unsubscribes when the component is destroyed (no memory leak).
+6. Each emission → `dispatch(ChangeStatusFilter(...))` and `dispatch(ChangeSearchText(...))`.
+
+### Reference code
 
 ```ts
 readonly filterForm = new FormGroup({
   search: new FormControl('', { nonNullable: true }),
-  status: new FormControl<'all' | 'new' | 'acknowledged' | 'resolved'>(
-    'all',
-    { nonNullable: true }
-  ),
+  status: new FormControl<'all' | 'new' | 'acknowledged' | 'resolved'>('all', {
+    nonNullable: true,
+  }),
 });
 
-ngOnInit() {
-  this.store.dispatch(new LoadAlerts());
-
-  this.filterForm.valueChanges.pipe(
-    startWith(this.filterForm.getRawValue()),
-    debounceTime(300),
-    takeUntilDestroyed()
-  ).subscribe((value) => {
-    this.store.dispatch(
-      new ChangeStatusFilter(value.status ?? 'all')
-    );
-  });
+constructor() {
+  this.filterForm.valueChanges
+    .pipe(
+      startWith(this.filterForm.getRawValue()),
+      debounceTime(300),
+      takeUntilDestroyed(this.destroyRef)
+    )
+    .subscribe((value) => {
+      this.store.dispatch(new ChangeStatusFilter(value.status ?? 'all'));
+      this.store.dispatch(new ChangeSearchText(value.search ?? ''));
+    });
 }
 ```
 
-Why this is clean:
+**Line-by-line:**
 
-- the form owns temporary input state
-- the store owns durable feature state
-- RxJS connects them
+| Line / idea | Why it matters |
+|-------------|----------------|
+| `nonNullable: true` | Value is always `string` / union, never `undefined`, which matches strict templates and NGXS payloads. |
+| `startWith(getRawValue())` | Without it, the store would not see the initial `'all'` / `''` until the first user edit. |
+| `debounceTime(300)` | Avoids dispatching on every key for search; status changes are also debounced (acceptable trade-off for simplicity). |
+| `takeUntilDestroyed(this.destroyRef)` | Angular 16+ pattern: subscription tied to component lifetime without `ngOnDestroy` boilerplate. |
+| Two `dispatch` calls | Two small actions keep each handler trivial; you could merge into one `ApplyFilters` action if you prefer atomic updates. |
 
-## Step 3: Selectors Feed The View
+### Why not keep search only in the component?
+
+If `filteredAlerts` read a **component property**, another route could not reuse the filter, and testing the selector in isolation would be harder. Putting **`searchText` + `statusFilter` in `AlertsStateModel`** makes “current filters” part of the same story as “current alerts.”
+
+---
+
+## Step 3: Selectors feed the view
+
+> **Repo note:** This corresponds to **Implementation Phase 2** (selectors before the filter form).
+
+### Purpose
+
+**Selectors** are pure functions of state: given `AlertsStateModel`, return what the list should show. The template should **not** re-implement filter rules inside `@for`.
+
+### Reference code
 
 ```ts
-@Select(AlertsState.filteredAlerts)
-alerts$!: Observable<AlertListItem[]>;
+@Selector()
+static filteredAlerts(state: AlertsStateModel): AlertListItem[] {
+  const byStatus =
+    state.statusFilter === 'all'
+      ? state.alerts
+      : state.alerts.filter((alert) => alert.status === state.statusFilter);
 
-@Select(AlertsState.loading)
-loading$!: Observable<boolean>;
+  const q = state.searchText.trim().toLowerCase();
+  if (!q) return byStatus;
+
+  return byStatus.filter(
+    (alert) =>
+      alert.patientName.toLowerCase().includes(q) ||
+      alert.summary.toLowerCase().includes(q)
+  );
+}
+```
+
+**Line-by-line:**
+
+| Line / idea | Why it matters |
+|-------------|----------------|
+| `statusFilter === 'all' ? state.alerts : filter(...)` | Single responsibility: “status slice” of the list. |
+| `searchText` trim + lowercase | Normalizes user input once, here, instead of in the template or in multiple components. |
+| Returns **new array only when needed** | `byStatus` may alias `state.alerts` when filter is `all` and search empty—fine for read-only display; if you mutate in place, copy first. |
+
+### Template binding
+
+```ts
+readonly filteredAlerts$ = this.store.select(AlertsState.filteredAlerts);
 ```
 
 ```html
-@if (loading$ | async) {
-  <p>Loading alerts...</p>
-}
-
-@if (alerts$ | async; as alerts) {
-  <ul>
-    @for (alert of alerts; track alert.id) {
-      <li>{{ alert.patientName }} - {{ alert.status }}</li>
-    }
-  </ul>
+@if (filteredAlerts$ | async; as alerts) {
+  @for (alert of alerts; track alert.id) { … }
 }
 ```
 
-This is the Angular pattern you want to remember:
+**Why `async` pipe:** OnPush + observables: Angular subscribes/unsubscribes for you and triggers change detection when NGXS emits.
 
-- selectors build the read model
-- the template consumes observables
-- components stay thin
+---
 
-## Step 4: Acknowledge An Alert
+## Step 4: Acknowledge an alert (mutation + second form)
 
-The user submits a reactive form with a note.
+### Purpose
 
-```ts
-submitAcknowledge(alertId: string) {
-  if (this.acknowledgeForm.invalid) {
-    this.acknowledgeForm.markAllAsTouched();
-    return;
-  }
+Practice a **write** path: validate a **second** reactive form, dispatch an action with payload, call HTTP from the handler, then **merge** the result into `alerts` and clear UI selection.
 
-  const { note } = this.acknowledgeForm.getRawValue();
-  this.store.dispatch(new AcknowledgeAlert(alertId, note));
-}
-```
+### Flow
 
-Possible action:
+1. User clicks a row → `dispatch(SelectAlert(id))` → `selectedAlertId` set.
+2. Acknowledge panel shows; user fills **required** `note`.
+3. Submit → `dispatch(new AcknowledgeAlert(id, note))`.
+4. Handler calls `alertsApi.acknowledgeAlert` → `PATCH` json-server.
+5. On success → map row to `status: 'acknowledged'`, `selectedAlertId: null`, reset form (component subscribes to `dispatch().subscribe(...)`).
+6. On failure → `patchState({ error: '...' })`, return `EMPTY` (no rethrow—acknowledge is an expected failure path for UX).
+
+### Reference code (action + handler sketch)
 
 ```ts
 export class AcknowledgeAlert {
   static readonly type = '[Alerts] Acknowledge';
-
   constructor(
-    public id: string,
-    public note: string
+    public readonly id: string,
+    public readonly note: string
   ) {}
 }
-```
 
-Possible state handler:
-
-```ts
 @Action(AcknowledgeAlert)
-acknowledgeAlert(
-  ctx: StateContext<AlertsStateModel>,
-  action: AcknowledgeAlert
-) {
+acknowledgeAlert(ctx: StateContext<AlertsStateModel>, action: AcknowledgeAlert) {
+  ctx.patchState({ error: null });
+
   return this.alertsApi.acknowledgeAlert(action.id, action.note).pipe(
     tap(() => {
-      const state = ctx.getState();
-      const alerts = state.alerts.map((alert) =>
-        alert.id === action.id
-          ? { ...alert, status: 'acknowledged' }
-          : alert
+      const alerts = ctx.getState().alerts.map((alert) =>
+        alert.id === action.id ? { ...alert, status: 'acknowledged' } : alert
       );
-
-      ctx.patchState({ alerts });
+      ctx.patchState({ alerts, selectedAlertId: null });
+    }),
+    catchError(() => {
+      ctx.patchState({ error: 'Failed to acknowledge alert' });
+      return EMPTY;
     })
   );
 }
 ```
 
-## Step 5: Session cache (optional)
+**Line-by-line:**
 
-**Goal:** When the user leaves the alerts route and returns in the same tab, **reuse** the list already in memory instead of calling the API again, **unless** the cached array is empty.
+| Line / idea | Why it matters |
+|-------------|----------------|
+| `ctx.patchState({ error: null })` before HTTP | Clears a stale load/ack error so the user sees only the new attempt’s outcome. |
+| Immutable `map` + spread | NGXS state should be updated as if immutable; avoids subtle list bugs. |
+| `selectedAlertId: null` on success | Closes the panel; same tick as store update. |
+| `catchError` → `EMPTY` | Swallows the error **after** recording a friendly message—appropriate when you do not want a global error handler to treat this as fatal. |
+| `_note` in `AlertsApiService` | json-server stores fixed fields; the **note is modeled for a real API** (audit trail) even if the mock backend ignores it. |
 
-**Rule:**
+### Component submit
 
-- If the stored alerts array **has at least one item** (`length > 0`), **do not** refetch; serve the cached data.
-- If it is **empty** (never loaded, or you cleared it), **fetch** from the API and persist the mapped `AlertListItem[]`.
+```ts
+submitAcknowledge(alertId: string): void {
+  if (this.acknowledgeForm.invalid) {
+    this.acknowledgeForm.markAllAsTouched();
+    return;
+  }
+  const { note } = this.acknowledgeForm.getRawValue();
+  this.store.dispatch(new AcknowledgeAlert(alertId, note)).subscribe(() => {
+    this.acknowledgeForm.reset();
+  });
+}
+```
 
-**Where to implement (pick the stage that matches your repo):**
+**Why subscribe on `dispatch`:** NGXS returns an observable that completes when the async action handler finishes; resetting the form there avoids a race with a stale `selected` reference in the template.
 
-- **Before NGXS:** Keep a private `AlertListItem[]` (and optional flags) on `AlertsApiService`. `getAlerts()` returns `of(cache)` when `length > 0`, otherwise `http.get` mapped through `tap` to save into that cache.
-- **After NGXS:** In `LoadAlerts`, read `ctx.getState().alerts`. If `length > 0`, patch `loading`/`error` as needed and **return without** calling HTTP (or call a thin HTTP-only method). Otherwise call the API and `patchState` with the result.
+---
 
-**Edge case — API returns zero rows:** If a successful response can be an empty array, `length > 0` is never true and you would refetch on every visit. Fix by tracking **`hasFetchedAlerts`** (set `true` after the first completed GET) and skipping refetch when `hasFetchedAlerts && alerts.length === 0`. For seeded demo data that always returns rows, a length-only check is enough until you need this.
+## Step 5: Session cache (skip redundant GET)
 
-**Optional:** `invalidateAlertsCache()` or `getAlerts({ forceRefresh: true })` after acknowledge or for a manual Refresh button.
+### Purpose
 
-## Layer Responsibilities
+While the SPA tab is alive, `AlertsStateModel.alerts` may already contain the list. Re-dispatching `LoadAlerts` on every route entry would hammer the API for the same data.
 
-Keep this separation clear:
+### Rule (this repo)
 
-- component: user events, local form wiring, render bindings
-- RxJS: composition and timing of async flows
-- NGXS: shared feature state and action coordination
-- service: API access and transport mapping
-- HttpClient: HTTP transport
+In `LoadAlerts`, **before** setting `loading: true` or calling HTTP:
 
-## What Not To Mix
+- If `ctx.getState().alerts.length > 0` → `patchState({ loading: false, error: null })` and `return EMPTY`.
+- Otherwise → run the normal GET path.
 
-Avoid these layer leaks:
+```ts
+@Action(LoadAlerts)
+loadAlerts(ctx: StateContext<AlertsStateModel>) {
+  if (ctx.getState().alerts.length > 0) {
+    ctx.patchState({ loading: false, error: null });
+    return EMPTY;
+  }
+  // ... existing HTTP pipeline
+}
+```
 
-- component doing direct HTTP and store orchestration together
-- service mutating store directly
-- template doing complicated filtering logic
-- store knowing DOM concerns
-- form validation living in the API service
+**Why `EMPTY`:** Tells NGXS “this action completed successfully with no further emissions,” without inventing fake HTTP responses.
 
-## The One-Screen Mental Model
+### Edge case: API returns zero rows
 
-If you get stuck, reduce the feature to this sentence:
+If a successful load can yield `alerts.length === 0`, this **length-only** rule would refetch on every visit. Add a boolean like `hasFetchedAlerts` set to `true` after the first completed GET, and skip when `hasFetchedAlerts && alerts.length === 0`. The seeded `server/db.json` in this project always has rows, so the simple rule is enough until you need that refinement.
 
-> The form produces input, RxJS shapes it, NGXS coordinates shared state, the service calls the API, and selectors return clean data to the template.
+### Alternative placement
 
-## Interview Checklist
+You can instead cache inside `AlertsApiService.getAlerts()` **before** NGXS exists, or **in addition** to the store guard. Doing it **only** in `LoadAlerts` (as here) keeps a single policy once the store owns the list.
 
-Be ready to explain:
+---
 
-1. why the component should stay thin
-2. why the service should own API details
-3. why `NGXS` is a good place for shared alert state
-4. why the form remains reactive instead of hand-managed
-5. why RxJS operators are the cleanest way to describe async flow
+## Layer responsibilities
 
-## Small Exercise
+| Layer | Owns |
+|-------|------|
+| **Component** | User events, `FormGroup` instances, `dispatch`, `store.select` bindings |
+| **RxJS** | Debouncing / composition of form streams (`debounceTime`, `startWith`, `takeUntilDestroyed`) |
+| **NGXS** | `alerts`, filters, selection, loading/error for the feature; `@Action` orchestration |
+| **Service** | URLs, HTTP verbs, DTO → `AlertListItem` mapping |
+| **Template** | Renders observables; no business rules |
 
-Without looking back, sketch the full flow for:
+---
 
-1. loading alerts
-2. changing a status filter
-3. acknowledging an alert with a note
+## What not to mix
+
+- **Component** calling `HttpClient` for alerts while also dispatching store actions for the same data (double source of truth).
+- **Service** writing into the NGXS store (hide transport; let actions patch state).
+- **Template** implementing non-trivial filter logic (belongs in selectors).
+- **Store** reading DOM or holding control instances (keep forms local).
+- **API service** defining validators for user-facing forms.
+
+---
+
+## The one-screen mental model
+
+> The form produces input, RxJS shapes *when* it becomes store updates, NGXS coordinates shared feature state, the service talks HTTP, and selectors give the template a ready-to-render list.
+
+---
+
+## Interview checklist
+
+1. Why keep components **thin** (dispatch + bind, not HTTP + filter math)?
+2. Why **services** own URLs and DTO mapping?
+3. Why **NGXS** (or any store) for alerts instead of only component fields?
+4. Why **reactive forms** instead of scattered `[(ngModel)]` state for filters + acknowledge?
+5. Why **RxJS operators** for debounce / lifecycle instead of manual `setTimeout` / `ngOnDestroy`?
+
+---
+
+## Small exercise
+
+Without scrolling up, sketch on paper:
+
+1. `LoadAlerts` from dispatch through HTTP to `patchState`.
+2. How `ChangeStatusFilter` + `ChangeSearchText` change what `filteredAlerts` returns.
+3. `AcknowledgeAlert` from submit through PATCH to updated `alerts[]`.
+
+---
 
 ## What changed by phase
 
-Paths are relative to the repo root. **Read / diff files in the order shown** for each phase so you can explore one slice at a time.
+Paths are relative to the repo root. **Read files in table order** when exploring a phase.
 
-### Phase 1 — Step 1: store + `LoadAlerts` + selectors for raw slices
-
-| Order | File | Change |
-|-------|------|--------|
-| 1 | [`package.json`](../../package.json) | Add `@ngxs/store` (version aligned with your Angular major, e.g. `21.x` for Angular 21). |
-| 2 | [`src/app/app.config.ts`](../../src/app/app.config.ts) | Register the feature state with `provideStore([AlertsState])` (and any NGXS dev options you use). |
-| 3 | [`src/app/features/alerts/state/alerts-state.model.ts`](../../src/app/features/alerts/state/alerts-state.model.ts) | **New:** `AlertsStateModel` (`alerts`, `selectedAlertId`, `statusFilter`, `loading`, `error`). |
-| 4 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | **New:** `LoadAlerts` action class. |
-| 5 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | **New:** `@State` defaults, `@Action(LoadAlerts)` calling `AlertsApiService.getAlerts()`, `@Selector` for `alerts`, `loading`, `error`. |
-| 6 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | Inject `Store`, `ngOnInit` → `dispatch(new LoadAlerts())`, `store.select(AlertsState.*)` for the three streams. |
-| 7 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Bind template to `loading$`, `error$`, `alerts$` (error → loading → list). |
-| 8 | [`src/app/features/alerts/ui/alerts-page.component.css`](../../src/app/features/alerts/ui/alerts-page.component.css) | Optional styles for error / loading states. |
-
-### Phase 2 — Step 3 first: derived list via selectors
+### Phase 1 — Store + `LoadAlerts` + raw selectors
 
 | Order | File | Change |
 |-------|------|--------|
-| 1 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | Add `@Selector()` (e.g. `filteredAlerts`): while `statusFilter === 'all'`, return full `state.alerts`; keep the same shape as `AlertListItem[]`. |
-| 2 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | Point the list observable at `AlertsState.filteredAlerts` (or your selector name) instead of `AlertsState.alerts`. |
-| 3 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Ensure the `@for` uses the filtered stream; loading / error can stay on existing selectors. |
+| 1 | [`package.json`](../../package.json) | Add `@ngxs/store` (e.g. `21.x` for Angular 21). |
+| 2 | [`src/app/app.config.ts`](../../src/app/app.config.ts) | `provideStore([AlertsState])`. |
+| 3 | [`src/app/features/alerts/state/alerts-state.model.ts`](../../src/app/features/alerts/state/alerts-state.model.ts) | New: `AlertsStateModel`. |
+| 4 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | New: `LoadAlerts`. |
+| 5 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | `@State`, `@Action(LoadAlerts)`, `@Selector` for `alerts`, `loading`, `error`. |
+| 6 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | `Store`, `ngOnInit` dispatch, `store.select(...)`. |
+| 7 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Error / loading / list branches. |
+| 8 | [`src/app/features/alerts/ui/alerts-page.component.css`](../../src/app/features/alerts/ui/alerts-page.component.css) | Error / loading styles. |
 
-### Phase 3 — Step 2: reactive filter form → actions
-
-| Order | File | Change |
-|-------|------|--------|
-| 1 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | Add `ChangeStatusFilter` (payload: status). Optionally `SelectAlert` / search-related actions if you extend the doc scenario. |
-| 2 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | `@Action(ChangeStatusFilter)` updates `statusFilter` (and `search` if modeled); tighten `filteredAlerts` to apply status / text rules. |
-| 3 | [`src/app/features/alerts/state/alerts-state.model.ts`](../../src/app/features/alerts/state/alerts-state.model.ts) | Only if you add new fields (e.g. `searchText`) not already on the model. |
-| 4 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | `FormGroup` + `valueChanges` + `startWith` + `debounceTime` + `takeUntilDestroyed` → `dispatch` filter actions; import `ReactiveFormsModule` / `FormBuilder` as needed. |
-| 5 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Add `<form [formGroup]="filterForm">` with search / status controls. |
-
-### Phase 4 — Step 4: acknowledge flow
+### Phase 2 — `filteredAlerts` selector
 
 | Order | File | Change |
 |-------|------|--------|
-| 1 | [`src/app/features/alerts/models/alert.model.ts`](../../src/app/features/alerts/models/alert.model.ts) | Only if the API or UI shape needs new fields (often unchanged if note is only in the POST body). |
-| 2 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | Add `AcknowledgeAlert` (e.g. `id` + `note`). |
-| 3 | [`src/app/features/alerts/data-access/alerts-api.service.ts`](../../src/app/features/alerts/data-access/alerts-api.service.ts) | Add `acknowledgeAlert(id, note)` (or PATCH) matching **json-server** / your backend. |
-| 4 | [`server/db.json`](../../server/db.json) | Only if you extend routes or payload shape json-server must support. |
-| 5 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | `@Action(AcknowledgeAlert)` calls the service, then `patchState` / merges updated row status. |
-| 6 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | Acknowledge `FormGroup`, submit handler → `dispatch(new AcknowledgeAlert(...))`. |
-| 7 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Form UI (note, submit) tied to selected alert if required by your UX. |
+| 1 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | `@Selector() filteredAlerts` (initially status-only slice). |
+| 2 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | List observable → `AlertsState.filteredAlerts`. |
+| 3 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | `@for` binds filtered stream. |
 
-### Phase 5 — Step 5: session cache (optional)
+### Phase 3 — Filter form → actions → selector logic
 
 | Order | File | Change |
 |-------|------|--------|
-| 1 | [`src/app/features/alerts/data-access/alerts-api.service.ts`](../../src/app/features/alerts/data-access/alerts-api.service.ts) | Session cache in `getAlerts()` (non-empty array → skip HTTP; empty → fetch). Optional `invalidateSessionAlerts()` / `hasFetched` per Step 5. |
-| 2 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | **Optional:** In `LoadAlerts`, skip HTTP when `ctx.getState().alerts.length > 0` if you move the policy into the store instead of the service. |
-| 3 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | **Optional:** Call invalidate / `forceRefresh` after acknowledge or from a Refresh control. |
+| 1 | [`src/app/features/alerts/state/alerts-state.model.ts`](../../src/app/features/alerts/state/alerts-state.model.ts) | Add `searchText`. |
+| 2 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | `ChangeStatusFilter`, `ChangeSearchText`. |
+| 3 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | Handlers + extend `filteredAlerts` for search. |
+| 4 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | `filterForm`, `valueChanges` pipeline, `ReactiveFormsModule`. |
+| 5 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Filter `<form>` UI. |
+| 6 | [`src/app/features/alerts/ui/alerts-page.component.css`](../../src/app/features/alerts/ui/alerts-page.component.css) | Filter bar styles. |
+
+### Phase 4 — Acknowledge
+
+| Order | File | Change |
+|-------|------|--------|
+| 1 | [`src/app/features/alerts/state/alerts.actions.ts`](../../src/app/features/alerts/state/alerts.actions.ts) | `SelectAlert`, `AcknowledgeAlert`. |
+| 2 | [`src/app/features/alerts/data-access/alerts-api.service.ts`](../../src/app/features/alerts/data-access/alerts-api.service.ts) | `acknowledgeAlert` → PATCH. |
+| 3 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | Selection selectors + `@Action(SelectAlert)` + `@Action(AcknowledgeAlert)`. |
+| 4 | [`src/app/features/alerts/ui/alerts-page.component.ts`](../../src/app/features/alerts/ui/alerts-page.component.ts) | `acknowledgeForm`, `selectAlert`, `submitAcknowledge`, `Validators`. |
+| 5 | [`src/app/features/alerts/ui/alerts-page.component.html`](../../src/app/features/alerts/ui/alerts-page.component.html) | Selectable rows + acknowledge panel. |
+| 6 | [`src/app/features/alerts/ui/alerts-page.component.css`](../../src/app/features/alerts/ui/alerts-page.component.css) | Row selection + panel styles. |
+
+### Phase 5 — Session cache
+
+| Order | File | Change |
+|-------|------|--------|
+| 1 | [`src/app/features/alerts/state/alerts.state.ts`](../../src/app/features/alerts/state/alerts.state.ts) | `LoadAlerts`: if `alerts.length > 0`, `patchState` + `return EMPTY`. |
+
+Optional later: `LoadAlerts` payload `{ force?: true }`, or `invalidate` action to clear `alerts` when you need a hard refetch.
