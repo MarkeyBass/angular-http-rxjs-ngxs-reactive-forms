@@ -1,10 +1,14 @@
-<section>
-  <h1>Posts</h1>
+<section class="page">
+  <header class="page-header">
+    <p class="eyebrow">Feature page</p>
+    <h1 id="main-content-header" tabindex="-1">Posts</h1>
+    <p class="lead">Posts are loaded through `PostsApiService` and rendered with `async`.</p>
+  </header>
 
   @if (posts$ | async; as posts) {
-    <ul>
+    <ul class="post-list">
       @for (post of posts; track post.id) {
-        <li>
+        <li class="post-card">
           <strong>{{ post.title }}</strong>
           <p>{{ post.body }}</p>
           <small>{{ post.userLabel }}</small>
@@ -12,6 +16,6 @@
       }
     </ul>
   } @else {
-    <p>Loading...</p>
+    <p class="loading">Loading posts...</p>
   }
 </section>

@@ -1,3 +1,11 @@
 ceated project:
 $ ng new angular-via-mcp --directory . --defaults
 
+ng g c features/home/ui/home-page --flat 
+  --project=angular-via-mcp
+
+  That yields paths like:
+
+  • src/app/features/home/ui/home-page.component.ts
+  • src/app/features/home/ui/home-page.component.html
+  • src/app/features/home/ui/home-page.component.css

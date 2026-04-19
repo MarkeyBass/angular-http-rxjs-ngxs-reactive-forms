@@ -408,3 +408,134 @@ Write down, without looking:
 1. What belongs in an interceptor?
 2. What belongs in a service?
 3. Why is DTO-to-view-model mapping useful?
+
+## Render Flow In This App
+
+The current app now has a small routed shell with two pages:
+
+- `Home`
+- `Posts`
+
+That makes the service-layer example easier to see in a real application shape.
+
+## Actual Files Involved
+
+- `src/main.ts`
+- `src/app/app.config.ts`
+- `src/app/app.ts`
+- `src/app/app.html`
+- `src/app/app.routes.ts`
+- `src/app/features/home/ui/home-page.component.ts`
+- `src/app/features/posts/ui/posts-page.component.ts`
+- `src/app/features/posts/data-access/posts-api.service.ts`
+
+## Concrete Render Flow
+
+Here is the actual flow for how the posts page appears:
+
+`main.ts`
+-> bootstraps `App`
+-> `App` renders the app shell and `<router-outlet />`
+-> the router reads `app.routes.ts`
+-> `/posts` maps to `PostsPageComponent`
+-> `PostsPageComponent` calls `PostsApiService`
+-> `PostsApiService` uses `HttpClient`
+-> the posts template renders `posts$ | async`
+
+## What Each File Does
+
+### `src/main.ts`
+
+Starts the Angular application by bootstrapping the root `App` component.
+
+### `src/app/app.config.ts`
+
+Registers the router and `HttpClient` once for the whole app.
+
+This is where Angular DI learns:
+
+- what routes exist
+- that `HttpClient` is available
+- which interceptors should run
+
+### `src/app/app.ts`
+
+Defines the root shell component.
+
+It does **not** fetch posts itself.
+
+Its job is to provide the top-level layout and import routing directives like:
+
+- `RouterOutlet`
+- `RouterLink`
+- `RouterLinkActive`
+
+### `src/app/app.html`
+
+Contains the shared app layout:
+
+- header
+- navigation
+- main content area
+- `<router-outlet />`
+
+The router outlet is the placeholder where the active page component is inserted.
+
+### `src/app/app.routes.ts`
+
+Maps URLs to page components:
+
+- `/` -> home page
+- `/posts` -> posts page
+
+Because there is no redirect now, Angular shows a real home page at `/`.
+
+### `src/app/features/home/ui/home-page.component.ts`
+
+Defines the home page component.
+
+Important standalone note:
+
+Because its template uses `routerLink`, the component must import `RouterLink`.
+
+That is a good Angular standalone rule to remember:
+
+> If a standalone component template uses a directive, that component must import it.
+
+### `src/app/features/posts/ui/posts-page.component.ts`
+
+Creates `posts$` by calling the service:
+
+```ts
+posts$ = this.postsApi.getPosts();
+```
+
+This keeps the component thin.
+
+### `src/app/features/posts/data-access/posts-api.service.ts`
+
+Uses `HttpClient` to fetch posts and map the backend DTO into a UI-friendly shape.
+
+That is the service-layer pattern in practice:
+
+- service owns transport details
+- component owns rendering
+
+## Mental Model
+
+The root component does not directly render posts.
+
+It renders the app shell.
+
+The router inserts the active page into the outlet.
+
+Then the active page loads its own feature data through a service.
+
+## Best-Practice Notes From This Implementation
+
+- Keep `App` as a shell, not a feature page.
+- Keep routes in `app.routes.ts`, not scattered across components.
+- Keep page components small and focused.
+- Keep HTTP calls in `data-access` services.
+- Use `RouterLink` and `RouterLinkActive` in the shell for accessible navigation.
+- In standalone Angular, always import the directives a template uses.

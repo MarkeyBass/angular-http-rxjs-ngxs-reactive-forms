@@ -1,0 +1,35 @@
+.hero {
+  background-color: #f0f0f0;
+  padding: 20px;
+  border-radius: 10px;
+}
+.hero h1 {
+  font-size: 24px;
+  font-weight: bold;
+  color: #333;
+}
+.hero p {
+  font-size: 16px;
+  color: #666;
+}
+.actions {
+  margin-top: 20px;
+}
+.primary-link {
+  background-color: #007bff;
+  color: white;
+  padding: 10px 20px;
+  border-radius: 5px;
+  text-decoration: none;
+  font-weight: bold;
+}
+.primary-link:hover {
+  background-color: #0056b3;
+}
+.primary-link:focus {
+  outline: 2px solid #007bff;
+  outline-offset: 2px;
+}
+.primary-link:active {
+  background-color: #004085;
+}

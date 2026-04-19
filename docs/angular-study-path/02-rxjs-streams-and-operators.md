@@ -249,3 +249,35 @@ Explain out loud:
 1. Why is `switchMap` usually better than `map` for search requests?
 2. When should you use `async` pipe instead of `subscribe()`?
 3. Why can `shareReplay(1)` be helpful with HTTP streams?
+
+---
+
+## Answers (for the small exercise)
+
+### 1. Why is `switchMap` usually better than `map` for search requests?
+
+Search is driven by a stream of user input (each keystroke or debounced value). For each new term you typically need to **start an async HTTP call** and get back **another observable** (the response).
+
+- If you use **`map`**, you would turn each search term into an inner observable *inside* the outer stream. The outer stream would then emit *observables*, not the actual results, unless you also flatten. So `map` alone is the wrong shape for “term → HTTP → result.”
+- **`switchMap`** flattens “outer events” into “inner async work”: each new search term **subscribes to the new HTTP observable** and **unsubscribes from the previous one**. That matters because slower responses can still arrive after faster ones; without cancellation or switching, you can show stale results for an old query.
+
+So for search, `switchMap` is usually better because it matches the pattern **latest input wins** and avoids out-of-order responses.
+
+### 2. When should you use `async` pipe instead of `subscribe()`?
+
+Use the **`async` pipe in templates** when you only need to **display** the latest value from an observable (or bind it in the template) and you want Angular to **subscribe and unsubscribe** for you.
+
+Prefer **`subscribe()`** (often with `takeUntilDestroyed()` or similar) when you need **side effects in TypeScript**: logging, dispatching to a store, imperative DOM work, or coordinating multiple streams in code where the template is not the right place.
+
+Rule of thumb:
+
+- **Template rendering** → `async` pipe
+- **Imperative logic** → `subscribe()` with a clear cleanup strategy
+
+### 3. Why can `shareReplay(1)` be helpful with HTTP streams?
+
+`HttpClient` calls return observables that **complete** after the response, but you can still have **multiple subscribers** (e.g. several `async` pipes or multiple components reading the same stream). Without sharing, each subscription can trigger **another HTTP request**.
+
+`shareReplay(1)` multicasts the result: subscribers get the **same execution**, and new subscribers receive the **last emitted value** (the cached response) instead of causing duplicate network calls—when that caching behavior is what you intend.
+
+Use it when you deliberately want **one request, many readers**; avoid it if you need a fresh request per subscription or if you are unsure about cache lifetime.
