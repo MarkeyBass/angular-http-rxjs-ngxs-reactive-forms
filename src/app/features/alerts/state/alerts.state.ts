@@ -3,7 +3,11 @@ import { Action, Selector, State, StateContext } from '@ngxs/store';
 import { catchError, tap, throwError } from 'rxjs';
 import { AlertsApiService } from '../data-access/alerts-api.service';
 import { AlertListItem } from '../models/alert.model';
-import { LoadAlerts } from './alerts.actions';
+import {
+  ChangeSearchText,
+  ChangeStatusFilter,
+  LoadAlerts,
+} from './alerts.actions';
 import { AlertsStateModel } from './alerts-state.model';
 
 @State<AlertsStateModel>({
@@ -12,6 +16,7 @@ import { AlertsStateModel } from './alerts-state.model';
     alerts: [],
     selectedAlertId: null,
     statusFilter: 'all',
+    searchText: '',
     loading: false,
     error: null,
   },
@@ -27,10 +32,21 @@ export class AlertsState {
 
   @Selector()
   static filteredAlerts(state: AlertsStateModel): AlertListItem[] {
-    if (state.statusFilter === 'all') {
-      return state.alerts;
+    const byStatus =
+      state.statusFilter === 'all'
+        ? state.alerts
+        : state.alerts.filter((alert) => alert.status === state.statusFilter);
+
+    const q = state.searchText.trim().toLowerCase();
+    if (!q) {
+      return byStatus;
     }
-    return state.alerts.filter((alert) => alert.status === state.statusFilter);
+
+    return byStatus.filter(
+      (alert) =>
+        alert.patientName.toLowerCase().includes(q) ||
+        alert.summary.toLowerCase().includes(q)
+    );
   }
 
   @Selector()
@@ -41,6 +57,22 @@ export class AlertsState {
   @Selector()
   static error(state: AlertsStateModel): string | null {
     return state.error;
+  }
+
+  @Action(ChangeStatusFilter)
+  changeStatusFilter(
+    ctx: StateContext<AlertsStateModel>,
+    action: ChangeStatusFilter
+  ) {
+    ctx.patchState({ statusFilter: action.status });
+  }
+
+  @Action(ChangeSearchText)
+  changeSearchText(
+    ctx: StateContext<AlertsStateModel>,
+    action: ChangeSearchText
+  ) {
+    ctx.patchState({ searchText: action.searchText });
   }
 
   @Action(LoadAlerts)

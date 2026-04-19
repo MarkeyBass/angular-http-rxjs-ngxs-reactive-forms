@@ -2,6 +2,49 @@
   max-width: 52rem;
 }
 
+.alerts-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-end;
+  margin-bottom: 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 0.5rem;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.alerts-filters__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 12rem;
+}
+
+.alerts-filters label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+}
+
+.alerts-filters input,
+.alerts-filters select {
+  font: inherit;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #94a3b8;
+  border-radius: 0.35rem;
+  background: #fff;
+  color: #0f172a;
+}
+
+.alerts-filters input:focus-visible,
+.alerts-filters select:focus-visible {
+  outline: 2px solid #0f172a;
+  outline-offset: 1px;
+}
+
 .alerts-header {
   margin-bottom: 2rem;
   padding-bottom: 1.25rem;

@@ -15,7 +15,30 @@
     }
   } @else if ((loading$ | async) === true) {
     <p class="alerts-loading" role="status">Loading alerts…</p>
-  } @else if (filteredAlerts$ | async; as alerts) {
+  } @else {
+    <form [formGroup]="filterForm" class="alerts-filters" aria-label="Alert filters">
+      <div class="alerts-filters__field">
+        <label for="alert-search">Search</label>
+        <input
+          id="alert-search"
+          type="search"
+          formControlName="search"
+          placeholder="Patient or summary"
+          autocomplete="off"
+        />
+      </div>
+      <div class="alerts-filters__field">
+        <label for="alert-status">Status</label>
+        <select id="alert-status" formControlName="status">
+          <option value="all">All</option>
+          <option value="new">New</option>
+          <option value="acknowledged">Acknowledged</option>
+          <option value="resolved">Resolved</option>
+        </select>
+      </div>
+    </form>
+
+    @if (filteredAlerts$ | async; as alerts) {
     <div class="alerts-board" role="list">
       @for (alert of alerts; track alert.id) {
         <article class="alert-row" role="listitem">
@@ -43,5 +66,6 @@
         </article>
       }
     </div>
+    }
   }
 </section>
