@@ -4,11 +4,17 @@
     <h1 id="main-content-header" tabindex="-1">Alerts</h1>
     <p class="alerts-intro">
       Live-style feed from the local JSON Server (<code>/api/alerts</code> via proxy). The list is
-      loaded through <code>AlertsApiService</code> and will map cleanly into NGXS actions later.
+      loaded with <code>LoadAlerts</code> → NGXS <code>AlertsState</code> → <code>AlertsApiService</code>.
     </p>
   </header>
 
-  @if (alerts$ | async; as alerts) {
+  @if (error$ | async; as err) {
+    @if (err) {
+      <p class="alerts-error" role="alert">{{ err }}</p>
+    }
+  } @else if ((loading$ | async) === true) {
+    <p class="alerts-loading" role="status">Loading alerts…</p>
+  } @else if (alerts$ | async; as alerts) {
     <div class="alerts-board" role="list">
       @for (alert of alerts; track alert.id) {
         <article class="alert-row" role="listitem">
@@ -36,7 +42,5 @@
         </article>
       }
     </div>
-  } @else {
-    <p class="alerts-loading" role="status">Loading alerts…</p>
   }
 </section>
